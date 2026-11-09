@@ -1493,7 +1493,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get inverterSelfUseHint =>
-      'Power the inverter uses for itself. The cloud sends battery current in whole amps, so below 3 A the battery power is estimated as solar − consumption − this value.';
+      'Power the inverter uses for itself. The cloud sends battery current in whole amps, so up to 1 A the battery power is estimated as solar − consumption − this value.';
 
   @override
   String chartPeak(String value, String time) {

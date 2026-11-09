@@ -54,15 +54,19 @@ void main() {
           acInputLive: ac,
         );
 
-    setUp(() => InverterData.selfConsumptionW = 50); // fixed for the numbers below
+    setUp(() =>
+        InverterData.selfConsumptionW = 50); // fixed for the numbers below
 
-    test('night draw under 3 A comes from the energy balance', () {
+    test('up to 1 A comes from the energy balance', () {
       // Cloud reads 0 or 1 A for a real ~1.6 A draw.
       expect(power(0, 0), -86);
       expect(power(0, 1), -86);
+      expect(power(1, 0, pv: 200), 114);
     });
 
-    test('3 A and more trusts volts x amps', () {
+    test('over 1 A trusts volts x amps', () {
+      expect(power(2, 0, pv: 900), closeTo(106.2, 0.01));
+      expect(power(0, 2), closeTo(-106.2, 0.01));
       expect(power(6, 0, pv: 900), closeTo(318.6, 0.01));
       expect(power(0, 4, load: 300), closeTo(-212.4, 0.01));
     });

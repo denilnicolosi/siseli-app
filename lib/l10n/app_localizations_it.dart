@@ -1508,7 +1508,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get inverterSelfUseHint =>
-      'Potenza che l\'inverter usa per sé. Il cloud invia la corrente della batteria in ampere interi: sotto i 3 A la potenza della batteria è stimata come solare − consumo − questo valore.';
+      'Potenza che l\'inverter usa per sé. Il cloud invia la corrente della batteria in ampere interi: fino a 1 A la potenza della batteria è stimata come solare − consumo − questo valore.';
 
   @override
   String chartPeak(String value, String time) {

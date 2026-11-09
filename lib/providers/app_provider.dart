@@ -818,12 +818,70 @@ class AppStateProvider extends ChangeNotifier {
   /// history chart and the forecast.
   Future<void> refreshAll() {
     manualRefreshCount++;
+    // The user asked for fresh data: don't wait for the recovery cooldown.
+    _lastRecoveryAttemptAt = null;
     return fetchData();
   }
 
+  /// Back in the foreground: timers may have been suspended, so refresh now
+  /// unless the data is already recent.
+  Future<void> refreshIfStale() async {
+    if (!isAuthenticated) return;
+    final last = _lastSuccessfulRealtimeAt;
+    if (last != null &&
+        DateTime.now().difference(last) < realtimeRefreshInterval * 2) {
+      return;
+    }
+    await refreshAll();
+  }
+
+  /// Renews the token and the device list. A failed login keeps the current
+  /// device, so it can be retried later.
+  Future<void> _relogin() async {
+    final prefs = await SharedPreferences.getInstance();
+    final email = prefs.getString('saved_email');
+    final pass = await SecureStorageService.getPassword();
+    if (email != null && pass != null) {
+      final ok = await service.login(email, pass);
+      LogService.log('🔑 re-login result=$ok');
+    }
+  }
+
+  /// Longer than the slowest legitimate cycle (four realtime endpoints with
+  /// one retry each, a re-login, the daily stats).
+  static const Duration _fetchCycleTimeout = Duration(minutes: 3);
+
   Future<void> fetchData() async {
     if (isDataLoading) return;
+    isDataLoading = true;
+    notifyListeners();
 
+    InverterData? newData;
+    try {
+      newData = await _runFetchCycle().timeout(_fetchCycleTimeout);
+    } catch (e, stack) {
+      // The flag must always be released: left set, it silently stops every
+      // later refresh, both the timer's and the user's.
+      LogService.log('❌ fetchData failed', error: e, stack: stack);
+      await _updateStatusMessage(false);
+    } finally {
+      isDataLoading = false;
+      notifyListeners();
+    }
+
+    if (newData == null) return;
+    final hasConfigs = data?.rawFields['fullConfigs'] is Map<String, dynamic> &&
+        (data!.rawFields['fullConfigs'] as Map<String, dynamic>).isNotEmpty;
+    if (hasConfigs) return;
+
+    // Fire-and-forget — don't block the fetch cycle waiting for configs
+    // ignore: unawaited_futures
+    _fetchConfigsInBackground(newData);
+  }
+
+  /// One realtime refresh with its bookkeeping. Returns the new reading, or
+  /// null when there is none.
+  Future<InverterData?> _runFetchCycle() async {
     final hasDevice = await service.ensureDeviceSelected();
     if (!hasDevice) {
       final now = DateTime.now();
@@ -846,13 +904,7 @@ class AppStateProvider extends ChangeNotifier {
           _lastDeviceRecoveryAttemptAt = now;
           LogService.log(
               '🔑 fetchData: device not found for $_consecutiveDeviceNotFoundCount cycles, attempting re-login…');
-          final prefs = await SharedPreferences.getInstance();
-          final email = prefs.getString('saved_email');
-          final pass = await SecureStorageService.getPassword();
-          if (email != null && pass != null) {
-            final ok = await service.login(email, pass);
-            LogService.log('🔑 re-login result=$ok');
-          }
+          await _relogin();
         } else if (_consecutiveDeviceNotFoundCount >= 3) {
           _lastDeviceRecoveryAttemptAt = now;
           service.deviceSn = null;
@@ -865,13 +917,9 @@ class AppStateProvider extends ChangeNotifier {
       }
 
       await _updateStatusMessage(false);
-      notifyListeners();
-      return;
+      return null;
     }
     _consecutiveDeviceNotFoundCount = 0;
-
-    isDataLoading = true;
-    notifyListeners();
 
     final newData = await service.getRealTimeData();
 
@@ -887,6 +935,7 @@ class AppStateProvider extends ChangeNotifier {
       }
       data = newData;
       _cachedSnapshotData = newData;
+      notifyListeners(); // show it now, the bookkeeping below can be slow
       avgHourlyConsumptionStats = demandForecastService.updateEwmaProfile(
         avgHourlyConsumptionStats,
         timestamp: DateTime.now(),
@@ -924,19 +973,16 @@ class AppStateProvider extends ChangeNotifier {
         _lastRealtimeNullLogAt = now;
       }
 
-      // Recover from stale/mismatched device assignment after repeated null cycles.
+      // Repeated empty cycles: expired token or stale device. A login renews
+      // both.
       final recoveryCooldownPassed = _lastRecoveryAttemptAt == null ||
           now.difference(_lastRecoveryAttemptAt!) > const Duration(minutes: 5);
       if (_consecutiveRealtimeNulls >= 3 &&
           recoveryCooldownPassed &&
           !service.lastRealtimeOffline) {
         _lastRecoveryAttemptAt = now;
-        service.deviceSn = null;
-        service.currentStationId = null;
         service.invalidateConfigCache();
-        final reselectionOk = await service.ensureDeviceSelected();
-        LogService.log(
-            '🔁 fetchData recovery: device reselection=${reselectionOk ? 'ok' : 'failed'}, newDeviceSn=${service.deviceSn}');
+        await _relogin();
       } else if (service.lastRealtimeOffline &&
           _consecutiveRealtimeNulls >= 3) {
         statusMessage = 'Інвертор офлайн. Очікуємо відновлення зв\'язку...';
@@ -946,19 +992,7 @@ class AppStateProvider extends ChangeNotifier {
       }
     }
 
-    isDataLoading = false;
-    notifyListeners();
-
-    if (newData != null) {
-      final hasConfigs = data?.rawFields['fullConfigs']
-              is Map<String, dynamic> &&
-          (data!.rawFields['fullConfigs'] as Map<String, dynamic>).isNotEmpty;
-      if (hasConfigs) return;
-
-      // Fire-and-forget — don't block the fetch cycle waiting for configs
-      // ignore: unawaited_futures
-      _fetchConfigsInBackground(newData);
-    }
+    return newData;
   }
 
   Future<void> _fetchConfigsInBackground(InverterData currentData) async {

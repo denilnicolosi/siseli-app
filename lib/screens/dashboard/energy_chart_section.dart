@@ -538,14 +538,8 @@ class _EnergyChartSectionState extends State<_EnergyChartSection> {
     });
   }
 
-  /// Day view with only the battery series on: add the SOC % trend below.
-  bool get _showSocChart =>
-      _selectedRange == 0 &&
-      !_isLoading &&
-      _showBattery &&
-      !_showProduction &&
-      !_showConsumption &&
-      !_gridOn;
+  /// The SOC % trend has hourly data only: day view.
+  bool get _showSocChart => _selectedRange == 0 && !_isLoading;
 
   ({List<FlSpot> spots, DateTime depletionAt})? _buildSocForecast() {
     final now = DateTime.now();
@@ -614,6 +608,11 @@ class _EnergyChartSectionState extends State<_EnergyChartSection> {
     final forecastDate = socForecast == null
         ? null
         : '${socForecast.depletionAt.day.toString().padLeft(2, '0')}.${socForecast.depletionAt.month.toString().padLeft(2, '0')}.${socForecast.depletionAt.year}';
+    final (max: socMax, min: socMin) = socDayExtremes(
+      _socData,
+      live: DateUtils.isSameDay(_currentDate, DateTime.now()),
+    );
+    final socPeaks = [if (socMax != null) socMax, if (socMin != null) socMin];
     return AppCard(
       borderRadius: context.expressive.cornerMedium,
       enableBlur: false,
@@ -666,11 +665,15 @@ class _EnergyChartSectionState extends State<_EnergyChartSection> {
                         touchTooltipData: LineTouchTooltipData(
                           fitInsideHorizontally: true,
                           fitInsideVertically: true,
+                          // Real readings only: the forecast line starts on
+                          // the last reading and would add a second row.
                           getTooltipItems: (spots) => spots
-                              .map((s) => LineTooltipItem(
-                                    '${formatBottomAxisLabel(s.x, l10n)}  ${s.y.toStringAsFixed(0)}%',
-                                    theme.textTheme.labelSmall!,
-                                  ))
+                              .map((s) => s.barIndex != 0
+                                  ? null
+                                  : LineTooltipItem(
+                                      '${formatHourOfDay(s.x)}  ${s.y.toStringAsFixed(0)}%',
+                                      theme.textTheme.labelSmall!,
+                                    ))
                               .toList(),
                         ),
                       ),
@@ -717,21 +720,32 @@ class _EnergyChartSectionState extends State<_EnergyChartSection> {
                           ),
                         ),
                       ),
+                      // Max on the right, min on the left, so they can't
+                      // collide; flipped near the edges to stay in the plot.
                       extraLinesData: ExtraLinesData(horizontalLines: [
-                        HorizontalLine(
-                          y: AppStateProvider.lowBatteryNotifySoc,
-                          color:
-                              const Color(0xFFEF4444).withValues(alpha: 0.55),
-                          strokeWidth: 1,
-                          dashArray: [6, 4],
-                        ),
+                        if (socMax != null)
+                          _peakLine(
+                            socMax,
+                            '${socMax.y.toStringAsFixed(0)}%',
+                            socMax.y > 85
+                                ? Alignment.bottomRight
+                                : Alignment.topRight,
+                          ),
+                        if (socMin != null)
+                          _peakLine(
+                            socMin,
+                            '${socMin.y.toStringAsFixed(0)}%',
+                            socMin.y < 15
+                                ? Alignment.topLeft
+                                : Alignment.bottomLeft,
+                          ),
                       ]),
                       lineBarsData: [
                         LineChartBarData(
                           spots: _socData,
                           color: AppTheme.batteryColor,
                           barWidth: 2,
-                          dotData: const FlDotData(show: false),
+                          dotData: _peakDots(socPeaks, AppTheme.batteryColor),
                           belowBarData: BarAreaData(
                             show: true,
                             color:
@@ -1215,29 +1229,11 @@ class _EnergyChartSectionState extends State<_EnergyChartSection> {
         borderData: FlBorderData(show: false),
         extraLinesData: ExtraLinesData(horizontalLines: [
           for (final peak in peaks)
-            HorizontalLine(
-              y: peak.y,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurfaceVariant
-                  .withValues(alpha: 0.5),
-              strokeWidth: 1,
-              dashArray: [4, 4],
-              label: HorizontalLineLabel(
-                show: true,
-                // Above the line for a maximum, below it for a minimum.
-                alignment:
-                    peak.y >= 0 ? Alignment.topRight : Alignment.bottomRight,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                labelResolver: (_) => AppLocalizations.of(context)!.chartPeak(
-                  Formatters.formatPower(peak.y),
-                  formatHourOfDay(peak.x),
-                ),
-              ),
+            _peakLine(
+              peak,
+              Formatters.formatPower(peak.y),
+              // Above the line for a maximum, below it for a minimum.
+              peak.y >= 0 ? Alignment.topRight : Alignment.bottomRight,
             ),
         ]),
         lineBarsData: lines,
@@ -1456,6 +1452,39 @@ class _EnergyChartSectionState extends State<_EnergyChartSection> {
     return result;
   }
 
+  /// Dashed line with its "Peak value · time" label on a chart extreme.
+  HorizontalLine _peakLine(FlSpot peak, String value, Alignment alignment) {
+    final theme = Theme.of(context);
+    return HorizontalLine(
+      y: peak.y,
+      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+      strokeWidth: 1,
+      dashArray: [4, 4],
+      label: HorizontalLineLabel(
+        show: true,
+        alignment: alignment,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurface,
+          fontWeight: FontWeight.w700,
+        ),
+        labelResolver: (_) => AppLocalizations.of(context)!
+            .chartPeak(value, formatHourOfDay(peak.x)),
+      ),
+    );
+  }
+
+  FlDotData _peakDots(List<FlSpot> peaks, Color color) => FlDotData(
+        show: peaks.isNotEmpty,
+        checkToShowDot: (spot, _) => peaks.contains(spot),
+        getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
+          radius: 4.5,
+          color: color,
+          strokeWidth: 2,
+          strokeColor: Colors.white,
+        ),
+      );
+
   LineChartBarData buildLineData(
     List<FlSpot> spots,
     Color color, {
@@ -1472,16 +1501,7 @@ class _EnergyChartSectionState extends State<_EnergyChartSection> {
       preventCurveOvershootingThreshold: 8,
       color: color,
       barWidth: 3,
-      dotData: FlDotData(
-        show: peaks.isNotEmpty,
-        checkToShowDot: (spot, _) => peaks.contains(spot),
-        getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
-          radius: 4.5,
-          color: color,
-          strokeWidth: 2,
-          strokeColor: Colors.white,
-        ),
-      ),
+      dotData: _peakDots(peaks, color),
       belowBarData: BarAreaData(
         show: true,
         gradient: LinearGradient(

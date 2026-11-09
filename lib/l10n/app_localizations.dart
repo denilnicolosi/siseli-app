@@ -2725,7 +2725,7 @@ abstract class AppLocalizations {
   /// No description provided for @inverterSelfUseHint.
   ///
   /// In en, this message translates to:
-  /// **'Power the inverter uses for itself. The cloud sends battery current in whole amps, so below 3 A the battery power is estimated as solar − consumption − this value.'**
+  /// **'Power the inverter uses for itself. The cloud sends battery current in whole amps, so up to 1 A the battery power is estimated as solar − consumption − this value.'**
   String get inverterSelfUseHint;
 
   /// No description provided for @chartPeak.

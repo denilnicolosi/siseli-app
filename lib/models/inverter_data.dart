@@ -131,11 +131,10 @@ class InverterData {
 
   /// Battery power in W, + = charging.
   ///
-  /// The cloud reports whole amps, rounded down: a night draw of ~1.5 A
-  /// reads 0-2 A, i.e. 0-106 W, and charging under 3 A reads 0. In that
-  /// range, with nothing on the AC input, the energy balance
-  /// PV − load − self-consumption (both measured to 1 W) is closer to the
-  /// truth than volts × amps.
+  /// The cloud reports whole amps, rounded down, so 0 or 1 A can be anything
+  /// from nothing to almost 2 A. Up to 1 A, with nothing on the AC input, the
+  /// energy balance PV − load − self-consumption (both measured to 1 W) is
+  /// closer to the truth than volts × amps.
   static double batteryPowerW({
     required double voltage,
     required double chargeA,
@@ -145,7 +144,7 @@ class InverterData {
     bool acInputLive = false,
     double? soc,
   }) {
-    if (acInputLive || chargeA >= 3 || dischargeA >= 3) {
+    if (acInputLive || chargeA > 1 || dischargeA > 1) {
       return chargeA > 0 ? chargeA * voltage : -dischargeA * voltage;
     }
     final estimate = pvW - loadW - selfConsumptionW;

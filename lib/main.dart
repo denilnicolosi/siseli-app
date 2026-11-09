@@ -111,21 +111,34 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> with WindowListener {
+  late final AppLifecycleListener _lifecycleListener;
+
   @override
   void initState() {
     if (_isDesktopPlatform) {
       windowManager.addListener(this);
     }
+    _lifecycleListener = AppLifecycleListener(onResume: _refreshIfStale);
     super.initState();
   }
 
   @override
   void dispose() {
+    _lifecycleListener.dispose();
     if (_isDesktopPlatform) {
       windowManager.removeListener(this);
     }
     super.dispose();
   }
+
+  void _refreshIfStale() {
+    // ignore: unawaited_futures
+    context.read<AppStateProvider>().refreshIfStale();
+  }
+
+  /// Also covers reopening from the tray.
+  @override
+  void onWindowFocus() => _refreshIfStale();
 
   @override
   void onWindowClose() async {

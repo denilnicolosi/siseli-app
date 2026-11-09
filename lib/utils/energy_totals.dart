@@ -69,6 +69,24 @@ class EnergyTotals {
   }
 }
 
+/// The day's SOC extremes to label on the chart. On a [live] day (today) an
+/// extreme equal to the current level is not a peak yet: while charging the
+/// maximum is just the latest reading, while discharging the minimum is.
+({FlSpot? max, FlSpot? min}) socDayExtremes(
+  List<FlSpot> soc, {
+  required bool live,
+}) {
+  if (soc.isEmpty) return (max: null, min: null);
+  final highest = soc.reduce((a, b) => b.y > a.y ? b : a);
+  final lowest = soc.reduce((a, b) => b.y < a.y ? b : a);
+  final now = soc.last.y;
+  return (
+    max: !live || highest.y > now ? highest : null,
+    // A flat day has a single extreme.
+    min: lowest.y < highest.y && (!live || lowest.y < now) ? lowest : null,
+  );
+}
+
 /// "HH:mm" for a fractional hour (e.g. 13.5 -> "13:30").
 String formatHourOfDay(double hours) {
   final totalMinutes = (hours * 60).round().clamp(0, 24 * 60 - 1);
