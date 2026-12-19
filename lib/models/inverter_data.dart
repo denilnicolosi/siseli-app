@@ -129,6 +129,10 @@ class InverterData {
   /// same formula if the estimate drifts.
   static double selfConsumptionW = 60.0;
 
+  /// Installed PV power, from Settings. History samples far above it are
+  /// telemetry errors.
+  static double pvCapacityW = 3000.0;
+
   /// Battery power in W, + = charging.
   ///
   /// The cloud reports whole amps, rounded down, so 0 or 1 A can be anything

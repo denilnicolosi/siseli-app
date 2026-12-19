@@ -232,6 +232,7 @@ class AppStateProvider extends ChangeNotifier {
 
     batteryCapacityAh = prefs.getDouble('battery_capacity_ah') ?? 100.0;
     pvTotalCapacityW = prefs.getDouble('pv_total_capacity_w') ?? 3000.0;
+    InverterData.pvCapacityW = pvTotalCapacityW;
     inverterMaxPowerW = prefs.getDouble('inverter_max_power_w') ?? 5000.0;
     InverterData.selfConsumptionW =
         prefs.getDouble('inverter_self_consumption_w') ?? 60.0;
@@ -401,6 +402,7 @@ class AppStateProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     batteryCapacityAh = battery;
     pvTotalCapacityW = pv;
+    InverterData.pvCapacityW = pv;
     inverterMaxPowerW = inverter;
     if (breakerAmps != null) {
       acInputBreakerAmps = breakerAmps.clamp(6.0, 80.0).toDouble();

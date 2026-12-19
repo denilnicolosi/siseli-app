@@ -6,8 +6,10 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../models/inverter_data.dart';
 import '../utils/chart_log.dart';
+import '../utils/history_query.dart';
 import 'log_service.dart' as app_log;
 
 class InverterService {
@@ -452,13 +454,6 @@ class InverterService {
       // ========================================================
       final endpoint = '/apis/deviceState/simple/attribute/keys/history/v1';
 
-      // Форматуємо дати. Визначаємо зсув часового поясу (наприклад, +03:00 або +02:00 для Києва)
-      final offsetHours =
-          targetDate.timeZoneOffset.inHours.toString().padLeft(2, '0');
-      final offsetString = targetDate.timeZoneOffset.isNegative
-          ? '-$offsetHours:00'
-          : '+$offsetHours:00';
-
       final dayStr =
           "${targetDate.year}-${targetDate.month.toString().padLeft(2, '0')}-${targetDate.day.toString().padLeft(2, '0')}";
 
@@ -471,12 +466,22 @@ class InverterService {
         return _cloneSpotsMap(_cachedDayChartData!);
       }
 
+      final dayStart =
+          DateTime(targetDate.year, targetDate.month, targetDate.day);
+      final dayEnd = historyEnd(
+          dayStart,
+          DateTime(dayStart.year, dayStart.month, dayStart.day, 23, 59, 59),
+          now);
+      if (dayEnd == null) {
+        return {'pv': [], 'load': [], 'grid': [], 'battery': []};
+      }
+
       final payload = {
         'deviceId': deviceSn,
-        'count': 1500,
+        'count': historyMaxCount,
         'page': 1,
-        'fromTime': '${dayStr}T00:00:00$offsetString',
-        'toTime': '${dayStr}T23:59:59$offsetString',
+        'fromTime': historyTime(dayStart),
+        'toTime': historyTime(dayEnd),
         'orderByTimeAsc': true,
         'keys': [
           'generationPower',
@@ -500,7 +505,9 @@ class InverterService {
         app_log.LogService.log(
             '📡 chart.fetch day response: code=${response.data['code']}, endpoint=$endpoint');
         if (response.data['code'] == 0) {
-          final parsed = _parseHistoryData(response.data['data'] ?? {});
+          final data = (response.data['data'] as Map<String, dynamic>?) ?? {};
+          _dropImpossiblePv(data);
+          final parsed = _parseHistoryData(data);
           _logChartSummary('chart.parse day', parsed);
           _cachedDayChartData = _cloneSpotsMap(parsed);
           _cachedDayChartKey = dayCacheKey;
@@ -516,28 +523,16 @@ class InverterService {
       // 2. ТИЖДЕНЬ: агрегуємо 7 днів із 5-хв телеметрії у Wh/день
       // ========================================================
       final weekStart = _startOfWeek(targetDate);
-      final weekEnd = weekStart.add(const Duration(days: 6));
-
-      final history = await _fetchHistoryRaw(
-        from: DateTime(weekStart.year, weekStart.month, weekStart.day),
-        to: DateTime(weekEnd.year, weekEnd.month, weekEnd.day, 23, 59, 59),
-        count: 3500,
-      );
-
-      if (history != null) {
-        final parsed = _parseWeeklyHistoryData(history, weekStart);
-        if (_hasAnyChartData(parsed)) {
-          _logChartSummary('chart.parse week bulk', parsed);
-          return parsed;
-        }
-        app_log.LogService.log(
-            '⚠️ chart.parse week bulk empty: weekStart=${weekStart.toIso8601String().substring(0, 10)}');
+      final week = await _buildDailyFromTelemetry(weekStart, 7);
+      if (week != null) {
+        _logChartSummary('chart.parse week telemetry', week);
+        return week;
       }
 
-      // Fallback: if bulk weekly payload is empty or rejected by backend limits,
-      // fetch each day separately to guarantee week chart visibility.
-      final fallback = await _buildWeeklyDataFromDailyRequests(weekStart);
-      if (_hasAnyChartData(fallback)) {
+      // Fallback: one request per day, in case the longer spans are rejected.
+      final fallback =
+          await _buildDailyFromTelemetry(weekStart, 7, chunkDays: 1);
+      if (fallback != null) {
         app_log.LogService.log(
             '🛟 chart.fetch week fallback used: day-by-day history aggregation');
         _logChartSummary('chart.parse week fallback', fallback);
@@ -582,9 +577,9 @@ class InverterService {
     return {'pv': [], 'load': [], 'grid': [], 'battery': []};
   }
 
-  /// Per-day energy for [targetDate]'s month, x = day of month (1-based),
-  /// built from history in 5-day chunks (<= ~1440 samples each). Null when
-  /// no chunk returned data, so the caller can fall back to the summary API.
+  /// Per-day energy for [targetDate]'s month, x = day of month (1-based).
+  /// Null when nothing was returned, so the caller can fall back to the
+  /// summary API.
   Future<Map<String, List<FlSpot>>?> _buildMonthFromTelemetry(
       DateTime targetDate) async {
     final first = DateTime(targetDate.year, targetDate.month, 1);
@@ -592,26 +587,36 @@ class InverterService {
     final lastDay = (first.year == now.year && first.month == now.month)
         ? now.day
         : DateTime(first.year, first.month + 1, 0).day;
-    if (first.isAfter(now)) return null;
+    return _buildDailyFromTelemetry(first, lastDay, firstX: 1);
+  }
 
+  /// Per-day energy for [days] days from [first], x = [firstX] + day index,
+  /// built from 5-minute history in chunks of [chunkDays]. Future days are
+  /// not requested and stay at 0. Null when no chunk returned data.
+  Future<Map<String, List<FlSpot>>?> _buildDailyFromTelemetry(
+      DateTime first, int days,
+      {int chunkDays = historyChunkDays, int firstX = 0}) async {
     const keys = ['pv', 'load', 'battery', 'batteryIn', 'batteryOut', 'grid'];
-    final out = {for (final k in keys) k: <FlSpot>[]};
+    final out = {
+      for (final k in keys)
+        k: [for (var i = 0; i < days; i++) FlSpot((firstX + i).toDouble(), 0)]
+    };
     var gotData = false;
-    for (var startDay = 1; startDay <= lastDay; startDay += 5) {
-      final days = (lastDay - startDay + 1).clamp(1, 5);
-      final chunkStart = DateTime(first.year, first.month, startDay);
-      final chunkEnd = chunkStart.add(Duration(days: days - 1));
+    for (var start = 0; start < days; start += chunkDays) {
+      final length = (days - start).clamp(1, chunkDays);
+      final chunkStart = DateTime(first.year, first.month, first.day + start);
       final raw = await _fetchHistoryRaw(
         from: chunkStart,
-        to: DateTime(chunkEnd.year, chunkEnd.month, chunkEnd.day, 23, 59, 59),
-        count: 1500,
+        to: DateTime(chunkStart.year, chunkStart.month,
+            chunkStart.day + length - 1, 23, 59, 59),
       );
       if (raw == null) continue;
-      final parsed = _parseWeeklyHistoryData(raw, chunkStart, days: days);
+      final parsed = _parseWeeklyHistoryData(raw, chunkStart, days: length);
       if (_hasAnyChartData(parsed)) gotData = true;
       for (final k in keys) {
         for (final spot in parsed[k] ?? const <FlSpot>[]) {
-          out[k]!.add(FlSpot(startDay + spot.x, spot.y));
+          final i = start + spot.x.toInt();
+          out[k]![i] = FlSpot((firstX + i).toDouble(), spot.y);
         }
       }
     }
@@ -862,6 +867,9 @@ class InverterService {
     developer.log(
         '📊 Розпарсені масиви: genPower=${genPower.length}, loadPwr=${loadPwr.length}, batPower=${batPower.length}, gridPwr=${gridPwr.length}');
 
+    DateTime? lastPvAt;
+    var lastPvW = 0.0;
+
     for (var i = 0; i < timeSeries.length; i++) {
       final dtStr = timeSeries[i].toString();
       final dt = DateTime.tryParse(dtStr)?.toLocal();
@@ -885,8 +893,13 @@ class InverterService {
       } else {
         load.add(FlSpot(xValue, 0));
       }
-      final pvNow = has(genPower)
-          ? InverterData.pvFloor((genPower[i] as num).toDouble() * 1000)
+      if (has(genPower)) {
+        lastPvW = InverterData.pvFloor((genPower[i] as num).toDouble() * 1000);
+        lastPvAt = dt;
+      }
+      // A missing PV sample is not 0 W: estimate with the last recent one.
+      final pvNow = lastPvAt != null && dt.difference(lastPvAt).inMinutes <= 30
+          ? lastPvW
           : 0.0;
       final loadNow =
           has(loadPwr) ? (loadPwr[i] as num).toDouble() * 1000 : 0.0;
@@ -924,15 +937,12 @@ class InverterService {
       if (i < gridPwr.length && gridPwr[i] != null) {
         gridW = (gridPwr[i] as num).toDouble() * 1000;
       } else {
-        final pvW = (i < genPower.length && genPower[i] != null)
-            ? InverterData.pvFloor((genPower[i] as num).toDouble() * 1000)
-            : 0.0;
         final loadW = (i < loadPwr.length && loadPwr[i] != null)
             ? (loadPwr[i] as num).toDouble() * 1000
             : 0.0;
         final batW = batteryW ?? 0.0;
         // Approximation: grid covers remaining demand when positive.
-        final derivedGrid = loadW + (batW > 0 ? batW : 0.0) - pvW;
+        final derivedGrid = loadW + (batW > 0 ? batW : 0.0) - pvNow;
         if (!_acInputLive(acVoltage, i)) {
           gridW = 0.0; // nothing on the AC input: measured, not missing
         } else if (derivedGrid > 0) {
@@ -1096,174 +1106,6 @@ class InverterService {
     return (index + 1).toDouble();
   }
 
-  Future<Map<String, List<FlSpot>>> _buildWeeklyDataFromDailyRequests(
-      DateTime weekStart) async {
-    final pvWhByDay = List<double>.filled(7, 0.0);
-    final loadWhByDay = List<double>.filled(7, 0.0);
-    final batteryWhByDay = List<double>.filled(7, 0.0);
-    final batteryInWhByDay = List<double>.filled(7, 0.0);
-    final batteryOutWhByDay = List<double>.filled(7, 0.0);
-    final gridWhByDay = List<double>.filled(7, 0.0);
-
-    for (var dayOffset = 0; dayOffset < 7; dayOffset++) {
-      final day = weekStart.add(Duration(days: dayOffset));
-      final raw = await _fetchHistoryRaw(
-        from: day,
-        to: DateTime(day.year, day.month, day.day, 23, 59, 59),
-      );
-      if (raw == null) continue;
-
-      final dayEnergy = _extractEnergyTotalsFromHistoryPayload(raw);
-      pvWhByDay[dayOffset] = dayEnergy['pv'] ?? 0.0;
-      loadWhByDay[dayOffset] = dayEnergy['load'] ?? 0.0;
-      batteryWhByDay[dayOffset] = dayEnergy['battery'] ?? 0.0;
-      batteryInWhByDay[dayOffset] = dayEnergy['batteryIn'] ?? 0.0;
-      batteryOutWhByDay[dayOffset] = dayEnergy['batteryOut'] ?? 0.0;
-      gridWhByDay[dayOffset] = dayEnergy['grid'] ?? 0.0;
-    }
-
-    List<FlSpot> toSpots(List<double> values) {
-      return List<FlSpot>.generate(
-          7, (index) => FlSpot(index.toDouble(), values[index]));
-    }
-
-    return {
-      'pv': toSpots(pvWhByDay),
-      'load': toSpots(loadWhByDay),
-      'battery': toSpots(batteryWhByDay),
-      'batteryIn': toSpots(batteryInWhByDay),
-      'batteryOut': toSpots(batteryOutWhByDay),
-      'grid': toSpots(gridWhByDay),
-    };
-  }
-
-  Map<String, double> _extractEnergyTotalsFromHistoryPayload(
-      Map<String, dynamic> data) {
-    final payload = (data['payload'] as Map<String, dynamic>?) ?? data;
-    final timeSeries = payload['timeSeries'] as List<dynamic>? ?? [];
-    final fields = payload['fields'] as Map<String, dynamic>? ?? {};
-
-    List<dynamic> pick(List<String> keys) {
-      for (final key in keys) {
-        final v = fields[key];
-        if (v is List<dynamic> && v.any((e) => e != null)) return v;
-      }
-      return const [];
-    }
-
-    final genPower = pick(['generationPower']);
-    final loadPower = pick(['acOutputActivePower', 'loadPower']);
-    final batPower = pick([
-      'batteryPower',
-      'batteryActivePower',
-      'batteryChargePower',
-      'batteryDischargePower',
-    ]);
-    final gridPower = pick(['acInputActivePower', 'gridPower', 'acInputPower']);
-    final batChargeCurrent = pick(['batteryChargingCurrent']);
-    final batDischargeCurrent = pick(['batteryDischargeCurrent']);
-    final batVoltage = pick(['batteryVoltage']);
-    final acVoltage = pick(['acInputVoltage']);
-    final batSoc = pick(['batteryCapacity']);
-
-    var pvWh = 0.0;
-    var loadWh = 0.0;
-    var batteryWh = 0.0;
-    var batteryInWh = 0.0;
-    var batteryOutWh = 0.0;
-    var gridWh = 0.0;
-
-    DateTime? previousDt;
-
-    for (var i = 0; i < timeSeries.length; i++) {
-      final dt = DateTime.tryParse(timeSeries[i].toString())?.toLocal();
-      if (dt == null) continue;
-      // Empty record (every field null): skip it, or it would count as 0 W
-      // and shorten the next sample's interval.
-      if (!(i < batVoltage.length && batVoltage[i] != null) &&
-          !(i < loadPower.length && loadPower[i] != null)) {
-        continue;
-      }
-
-      final minutesFromPrevious = previousDt == null
-          ? 5.0
-          : dt.difference(previousDt).inMinutes.toDouble();
-      final sampleMinutes = minutesFromPrevious <= 0
-          ? 5.0
-          : minutesFromPrevious > 30
-              ? 5.0
-              : minutesFromPrevious;
-      final sampleHours = sampleMinutes / 60.0;
-      previousDt = dt;
-
-      final pvW = (i < genPower.length && genPower[i] != null)
-          ? InverterData.pvFloor((genPower[i] as num).toDouble() * 1000.0)
-          : 0.0;
-      final loadW = (i < loadPower.length && loadPower[i] != null)
-          ? (loadPower[i] as num).toDouble() * 1000.0
-          : 0.0;
-
-      var batteryW = 0.0;
-      if (i < batPower.length && batPower[i] != null) {
-        batteryW = (batPower[i] as num).toDouble() * 1000.0;
-      } else if (i < batVoltage.length && batVoltage[i] != null) {
-        final v = (batVoltage[i] as num).toDouble();
-        final ch = i < batChargeCurrent.length && batChargeCurrent[i] != null
-            ? (batChargeCurrent[i] as num).toDouble()
-            : 0.0;
-        final dis =
-            i < batDischargeCurrent.length && batDischargeCurrent[i] != null
-                ? (batDischargeCurrent[i] as num).toDouble()
-                : 0.0;
-        batteryW = InverterData.batteryPowerW(
-          voltage: v,
-          chargeA: ch,
-          dischargeA: dis,
-          pvW: pvW,
-          loadW: loadW,
-          acInputLive: _acInputLive(acVoltage, i),
-          soc: i < batSoc.length && batSoc[i] != null
-              ? (batSoc[i] as num).toDouble()
-              : null,
-        );
-      }
-
-      var gridW = 0.0;
-      if (i < gridPower.length && gridPower[i] != null) {
-        gridW = (gridPower[i] as num).toDouble() * 1000.0;
-      }
-
-      // If gridW is missing or seems invalid (grid > load+battery), derive it
-      final totalDemand = loadW + (batteryW > 0 ? batteryW : 0.0);
-      final derivedGrid = totalDemand - pvW;
-
-      if ((gridW <= 0 || (gridW > totalDemand && derivedGrid > 0)) &&
-          _acInputLive(acVoltage, i)) {
-        // Use derived value if grid is missing or suspiciously high
-        gridW = derivedGrid > 0 ? derivedGrid : 0.0;
-      }
-
-      pvWh += pvW * sampleHours;
-      loadWh += loadW * sampleHours;
-      batteryWh += batteryW * sampleHours;
-      if (batteryW > 0) {
-        batteryInWh += batteryW * sampleHours;
-      } else {
-        batteryOutWh += -batteryW * sampleHours;
-      }
-      gridWh += gridW * sampleHours;
-    }
-
-    return {
-      'pv': pvWh,
-      'load': loadWh,
-      'battery': batteryWh,
-      'batteryIn': batteryInWh,
-      'batteryOut': batteryOutWh,
-      'grid': gridWh,
-    };
-  }
-
   /// AC input power is often missing from the history API and is then
   /// derived as "demand not covered by PV". That residual is only real when
   /// something (grid/generator) is on the AC input: off-grid it is just
@@ -1275,6 +1117,14 @@ class InverterService {
     return v is num && v >= 90;
   }
 
+  void _dropImpossiblePv(Map<String, dynamic> data) {
+    final dropped = dropImpossiblePv(data, InverterData.pvCapacityW);
+    if (dropped > 0) {
+      app_log.LogService.log(
+          '🧹 history: dropped $dropped impossible PV samples (PV capacity ${InverterData.pvCapacityW.toStringAsFixed(0)} W)');
+    }
+  }
+
   DateTime _startOfWeek(DateTime date) {
     final normalized = DateTime(date.year, date.month, date.day);
     return normalized.subtract(Duration(days: normalized.weekday - 1));
@@ -1283,27 +1133,22 @@ class InverterService {
   Future<Map<String, dynamic>?> _fetchHistoryRaw({
     required DateTime from,
     required DateTime to,
-    int count = 1500,
+    int count = historyMaxCount,
     bool retryOnTimeout = true,
   }) async {
     if (deviceSn == null) return null;
+    final end = historyEnd(from, to, DateTime.now());
+    if (end == null) return null; // all in the future
 
     app_log.LogService.log(
         '📡 history.fetch start: from=${from.toIso8601String().substring(0, 10)}, to=${to.toIso8601String().substring(0, 10)}, count=$count');
-
-    final offset = from.timeZoneOffset;
-    final absHours = offset.inHours.abs().toString().padLeft(2, '0');
-    final offsetString = offset.isNegative ? '-$absHours:00' : '+$absHours:00';
-
-    String fmt(DateTime d) =>
-        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
     final payload = {
       'deviceId': deviceSn,
       'count': count,
       'page': 1,
-      'fromTime': '${fmt(from)}T00:00:00$offsetString',
-      'toTime': '${fmt(to)}T23:59:59$offsetString',
+      'fromTime': historyTime(from),
+      'toTime': historyTime(end),
       'orderByTimeAsc': true,
       'keys': [
         'generationPower',
@@ -1332,6 +1177,7 @@ class InverterService {
       );
       if (response.data['code'] == 0) {
         final parsed = response.data['data'] as Map<String, dynamic>?;
+        if (parsed != null) _dropImpossiblePv(parsed);
         final payload = parsed?['payload'] as Map<String, dynamic>?;
         final tsLen = (payload?['timeSeries'] as List<dynamic>?)?.length ??
             (parsed?['timeSeries'] as List<dynamic>?)?.length ??
@@ -1348,13 +1194,13 @@ class InverterService {
           e.type == DioExceptionType.sendTimeout;
 
       if (isTimeout && retryOnTimeout) {
-        final retryCount = (count * 0.6).round().clamp(800, count);
         app_log.LogService.log(
-            '⚠️ history.fetch timeout, retry once with smaller count=$retryCount (was $count), from=${from.toIso8601String().substring(0, 10)}, to=${to.toIso8601String().substring(0, 10)}');
+            '⚠️ history.fetch timeout, retry once: from=${from.toIso8601String().substring(0, 10)}, to=${to.toIso8601String().substring(0, 10)}');
         return _fetchHistoryRaw(
           from: from,
           to: to,
-          count: retryCount,
+          // Same count: a smaller one would silently cut the last days.
+          count: count,
           retryOnTimeout: false,
         );
       }
@@ -1366,6 +1212,11 @@ class InverterService {
 
     return null;
   }
+
+  @visibleForTesting
+  Map<String, List<FlSpot>> parseDailyEnergy(
+          Map<String, dynamic> data, DateTime first, int days) =>
+      _parseWeeklyHistoryData(data, first, days: days);
 
   Map<String, List<FlSpot>> _parseWeeklyHistoryData(
       Map<String, dynamic> data, DateTime weekStart,
@@ -1408,6 +1259,8 @@ class InverterService {
     final gridWhByDay = List<double>.filled(days, 0.0);
 
     DateTime? previousDt;
+    DateTime? lastPvAt;
+    var lastPvW = 0.0;
 
     for (var i = 0; i < timeSeries.length; i++) {
       final dt = DateTime.tryParse(timeSeries[i].toString())?.toLocal();
@@ -1420,22 +1273,22 @@ class InverterService {
       }
 
       // Integrate power using real telemetry cadence; clamp large gaps.
-      final minutesFromPrevious = previousDt == null
-          ? 5.0
-          : dt.difference(previousDt).inMinutes.toDouble();
-      final sampleMinutes = minutesFromPrevious <= 0
-          ? 5.0
-          : minutesFromPrevious > 30
-              ? 5.0
-              : minutesFromPrevious;
-      final sampleHours = sampleMinutes / 60.0;
+      final sampleHours = historySampleHours(previousDt, dt);
       previousDt = dt;
 
       final dayIndex = dt.difference(weekStart).inDays;
       if (dayIndex < 0 || dayIndex >= days) continue;
 
-      final pvW = (i < genPower.length && genPower[i] != null)
-          ? InverterData.pvFloor((genPower[i] as num).toDouble() * 1000.0)
+      // A missing PV sample is not 0 W: its time goes to the next valid
+      // sample, and the estimates below use the last recent value.
+      if (i < genPower.length && genPower[i] != null) {
+        lastPvW =
+            InverterData.pvFloor((genPower[i] as num).toDouble() * 1000.0);
+        pvWhByDay[dayIndex] += lastPvW * historySampleHours(lastPvAt, dt);
+        lastPvAt = dt;
+      }
+      final pvW = lastPvAt != null && dt.difference(lastPvAt).inMinutes <= 30
+          ? lastPvW
           : 0.0;
       final loadW = (i < loadPower.length && loadPower[i] != null)
           ? (loadPower[i] as num).toDouble() * 1000.0
@@ -1475,7 +1328,6 @@ class InverterService {
             derivedGrid > 0 && _acInputLive(acVoltage, i) ? derivedGrid : 0.0;
       }
 
-      pvWhByDay[dayIndex] += pvW * sampleHours;
       loadWhByDay[dayIndex] += loadW * sampleHours;
       batteryWhByDay[dayIndex] += batteryW * sampleHours;
       if (batteryW > 0) {
