@@ -2,6 +2,109 @@
 
 All notable changes to this project will be documented in this file.
 
+Full notes for each release are in [`docs/release-notes/`](docs/release-notes/). Entries before 2.0.9 come from the original upstream app; versions without a release-notes file (2.0.2, 2.0.3) are not listed.
+
+## [3.0.6] - 2026-11-09
+### Changed
+- Battery charge (SOC) chart always shown under the day chart; the day's highest and lowest charge are labelled (today only once the battery has moved away from the peak).
+- Battery power is estimated from inverter self-consumption only up to 1 A (was 3 A).
+### Fixed
+- App staying on old data, even after a manual refresh, once a single update had failed.
+- Repeated empty data now triggers a new sign-in (expired session); reopening the app refreshes data older than 2 minutes.
+- SOC chart tooltip showing two percentages.
+
+## [3.0.5] - 2026-11-06
+### Changed
+- Inverter node shows its own consumption (losses) inside the circle; the separate "Losses" chip is gone.
+- Tighter card margins, wider history chart, chart series buttons on one row ("Production" is now "Solar").
+
+## [3.0.4] - 2026-11-06
+### Changed
+- Battery node shows charge and signed power (`+` charging, `−` discharging).
+- "Energy Overview" renamed **Energy history**; full-width period selector, new **Today** button, units on chart axes, AC input hidden when absent.
+- Solar forecast moved to its own card; physical model for flat panels (Open-Meteo radiation × panel power × 80%, capped at panel power), hourly curve centred on the hour.
+### Removed
+- Forecast correction learned from past PV readings and the daily peak estimate.
+
+## [3.0.3] - 2026-11-06
+### Changed
+- Battery power below 3 A with no AC input is estimated as solar − consumption − inverter self-consumption; new **Inverter self-consumption** setting (default 60 W). Default battery capacity 100 Ah.
+- Day view marks the peak of a single selected series; weather icon on each forecast day.
+- Tapping the "update available" notification downloads and installs the update.
+### Fixed
+- History dropping to 0 on empty cloud records; blank history with only Battery selected after 23:00.
+
+## [3.0.2] - 2026-11-05
+### Added
+- Tap any energy flow node for its live readings; new central **Inverter** node; animated flow arrows.
+### Changed
+- Solar power under 5 W shown as 0; more inverter status texts translated.
+
+## [3.0.1] - 2026-11-05
+### Added
+- Period totals under the energy history chart; battery duration forecast; site position from device GPS with automatic time zone.
+### Fixed
+- Month view built from telemetry (consumption, battery and AC input were 0); phantom AC input energy on off-grid days.
+- SOC uses the BMS value for lithium batteries with communication.
+
+## [3.0.0] - 2026-11-05
+Off-grid edition: the app monitors the plant and lets you change inverter settings by hand. It never changes inverter settings on its own.
+### Removed
+- **HEMS**: Adaptive, Night arbitrage and Storm modes, schedule rules, event history and the Automation tab.
+- Background automations, tariffs and bills, grid outage detection (the grid tile is now **AC input**).
+### Changed
+- Compact dashboard, full-screen energy history chart, SOC in the battery day view, Δ chip renamed **Losses**.
+- Solar forecast uses the site latitude/longitude and panel power from Station parameters.
+- Every inverter setting and reading has an Italian name and explanation from the Easun iSolar manual.
+
+## [2.0.11] - 2026-11-05
+### Changed
+- Android APK signed with a permanent release key (uninstall once to switch); Italian is the default language for new installs.
+### Fixed
+- Android in-app updates: opens the "Install unknown apps" setting and reuses the downloaded file.
+
+## [2.0.10] - 2026-11-05
+### Changed
+- Maintenance release: removed ~5.5 MB of unused images, updater uses `dio`, access token no longer saved to disk, API errors in the in-app log, code split and docs moved to `docs/`.
+
+## [2.0.9] - 2026-11-04
+### Added
+- First release of the `denilnicolosi/siseli-app` fork: Italian translation, euro currency, new app identity (`com.denilnicolosi.smartinverterapp`, `DenilNicolosi.SmartInverterApp`), updates from this repository.
+
+## [2.0.8] - 2026-05-21
+### Fixed
+- `EMERGENCY_CHARGE` log spam in HEMS Storm mode.
+
+## [2.0.7]
+### Fixed
+- SOC history race condition; HEMS control-write resilience (timeouts, backoff, readback).
+
+## [2.0.6]
+### Added
+- Energy flow diagram as top dashboard section, extended hardware settings, safe charge estimate.
+
+## [2.0.5]
+### Added
+- Notification system, schedule rules, grid outage detector, battery and SOC history, diagnostics export.
+### Fixed
+- Windows `EGL_CONTEXT_LOST` crashes (blur disabled on Windows); double bottom bar strip on compact layout.
+
+## [2.0.4] - 2026-05-11
+### Changed
+- OTA/update pipeline maintenance; Android release signed only on tag builds.
+
+## [2.0.1]
+### Fixed
+- UTF-8 mojibake in forecast, energy structure, settings, details and language selector.
+
+## [2.0.0]
+### Added
+- Automated multi-platform release workflow (Windows and Android) on tag push.
+
+## [1.4.7]
+### Fixed
+- Updater version comparison includes the build number.
+
 ## [1.4.6] - 2026-04-28
 ### Fixed
 - **Critical battery SOC safety fix** — `batteryCapacity` from API is no longer trusted as a single source of truth when it is stuck at 100% without BMS cable.
