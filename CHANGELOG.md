@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Full notes for each release are in [`docs/release-notes/`](docs/release-notes/). Entries before 2.0.9 come from the original upstream app; versions without a release-notes file (2.0.2, 2.0.3) are not listed.
 
+## [3.0.7] - 2026-12-19
+### Added
+- Update card at the top of the Dashboard, with a "Download and install" button, when a new version is available.
+### Fixed
+- Empty chart for today, today missing from the week and days missing from the month (history requests now end at the current time and are split into smaller ones).
+- False solar peaks: readings above 1.3 times the configured panel power are treated as missing.
+- Missing solar samples no longer count as 0 W in week and month totals.
+### Removed
+- Notification bell, panel and Windows system notifications, with the battery, high consumption and battery cycle alerts.
+
 ## [3.0.6] - 2026-11-09
 ### Changed
 - Battery charge (SOC) chart always shown under the day chart; the day's highest and lowest charge are labelled (today only once the battery has moved away from the peak).
