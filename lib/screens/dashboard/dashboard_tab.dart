@@ -17,11 +17,13 @@ import '../../theme/app_theme.dart';
 import '../../widgets/app_components.dart';
 import '../../widgets/energy_flow.dart';
 import '../../widgets/weather_icon.dart';
+import '../settings/settings_tab.dart';
 import '../../utils/chart_log.dart';
 import '../../utils/energy_totals.dart';
 import '../../utils/formatters.dart';
 
 part 'energy_flow_section.dart';
+part 'update_available_section.dart';
 part 'energy_chart_section.dart';
 part 'solar_forecast_section.dart';
 
@@ -34,6 +36,8 @@ class DashboardTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sections = <Widget>[
+      if (provider.hasPendingUpdate && provider.updateInfo != null)
+        _UpdateAvailableSection(provider: provider),
       RepaintBoundary(
           child: _EnergyFlowSection(provider: provider, data: data)),
       RepaintBoundary(child: _EnergyChartSection(provider: provider)),

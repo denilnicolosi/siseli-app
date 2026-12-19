@@ -218,6 +218,9 @@ class AppLocalizationsUk extends AppLocalizations {
   }
 
   @override
+  String get updatesDownloadAndInstall => 'Завантажити та встановити';
+
+  @override
   String updatesCurrentVersion(String version) {
     return 'Поточна версія: $version';
   }
@@ -691,47 +694,6 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get batteryInstallYearLabel => 'Рік встановлення АКБ';
-
-  @override
-  String get notificationsTitle => 'Сповіщення';
-
-  @override
-  String get notificationsEmpty => 'Поки немає сповіщень';
-
-  @override
-  String get notificationsClear => 'Очистити всі';
-
-  @override
-  String get notifLowBatteryTitle => 'Низький заряд батареї';
-
-  @override
-  String notifLowBatteryBody(String soc) {
-    return 'SOC батареї $soc% — наближається до резервного порогу';
-  }
-
-  @override
-  String get notifBatteryRecoveredTitle => 'Батарея заряджена';
-
-  @override
-  String notifBatteryRecoveredBody(String soc) {
-    return 'SOC батареї відновився до $soc%';
-  }
-
-  @override
-  String get notifAnomalyTitle => 'Виявлено підвищене споживання';
-
-  @override
-  String notifAnomalyBody(String load, String times) {
-    return 'Навантаження $load Вт — $times× вище норми для цієї години';
-  }
-
-  @override
-  String get notifCycleTitle => 'Цикл заряду завершено';
-
-  @override
-  String notifCycleBody(String count, String soh) {
-    return 'Всього циклів: $count. Стан батареї: $soh%';
-  }
 
   @override
   String get socHistoryNoData =>

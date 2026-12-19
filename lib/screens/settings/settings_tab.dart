@@ -826,7 +826,7 @@ class SettingsTab extends StatelessWidget {
     );
   }
 
-  /// Download + install straight away (used by the update notification).
+  /// Download + install straight away (used by the dashboard update card).
   static Future<void> startUpdate(
       BuildContext context, AppStateProvider provider) async {
     var info = provider.updateInfo;

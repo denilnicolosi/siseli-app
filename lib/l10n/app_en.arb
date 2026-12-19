@@ -112,6 +112,7 @@
       }
     }
   },
+  "updatesDownloadAndInstall": "Download and install",
   "updatesCurrentVersion": "Current version: {version}",
   "@updatesCurrentVersion": {
     "placeholders": {
@@ -402,51 +403,6 @@
     }
   },
   "batteryInstallYearLabel": "Battery installation year",
-  "notificationsTitle": "Notifications",
-  "notificationsEmpty": "No notifications yet",
-  "notificationsClear": "Clear all",
-  "notifLowBatteryTitle": "Low Battery",
-  "notifLowBatteryBody": "Battery SOC is {soc}% — approaching reserve threshold",
-  "@notifLowBatteryBody": {
-    "placeholders": {
-      "soc": {
-        "type": "String"
-      }
-    }
-  },
-  "notifBatteryRecoveredTitle": "Battery Charged",
-  "notifBatteryRecoveredBody": "Battery SOC recovered to {soc}%",
-  "@notifBatteryRecoveredBody": {
-    "placeholders": {
-      "soc": {
-        "type": "String"
-      }
-    }
-  },
-  "notifAnomalyTitle": "High Consumption Detected",
-  "notifAnomalyBody": "Load is {load} W — {times}× above normal for this hour",
-  "@notifAnomalyBody": {
-    "placeholders": {
-      "load": {
-        "type": "String"
-      },
-      "times": {
-        "type": "String"
-      }
-    }
-  },
-  "notifCycleTitle": "Battery Cycle Completed",
-  "notifCycleBody": "Total cycles: {count}. Estimated battery health: {soh}%",
-  "@notifCycleBody": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      },
-      "soh": {
-        "type": "String"
-      }
-    }
-  },
   "socHistoryNoData": "Not enough data yet.\nData is collected every 5 minutes.",
   "acInput": "AC input",
   "mainSource": "Main source",

@@ -13,7 +13,6 @@ import '../services/inverter_service.dart';
 import '../services/demand_forecast_service.dart';
 import '../services/weather_service.dart';
 import '../services/log_service.dart';
-import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import '../services/secure_storage_service.dart';
 import '../services/battery_tracker_service.dart';
@@ -87,16 +86,9 @@ class AppStateProvider extends ChangeNotifier {
   bool _timersStarted = false;
   int _consecutiveRealtimeNulls = 0;
 
-  // --- Notification tracking ---
-  bool _lowBatteryNotified = false;
-  final NotificationService _notifService = NotificationService.instance;
-
   // --- Battery tracker (singleton) ---
   final BatteryTrackerService _batteryTracker = BatteryTrackerService.instance;
 
-  // Anomaly detection: rolling samples per hour
-  final Map<int, List<double>> _loadSamplesByHour = {};
-  int _lastAnomalyNotifHour = -1;
   int _consecutiveDeviceNotFoundCount = 0;
   DateTime? _lastRealtimeNullLogAt;
   DateTime? _lastDeviceNotFoundLogAt;
@@ -335,22 +327,6 @@ class AppStateProvider extends ChangeNotifier {
         await prefs.remove(_skippedUpdateVersionKey);
       }
 
-      // Notify when a new update is found (only once per version)
-      if (info.hasUpdate && info.latestVersion != _skippedUpdateVersion) {
-        final alreadyNotified = _notifService.notifications.any(
-          (n) =>
-              n.type == AppNotificationType.updateAvailable &&
-              n.body.contains(info.latestVersion),
-        );
-        if (!alreadyNotified) {
-          await _notifService.show(
-            type: AppNotificationType.updateAvailable,
-            title: 'Update Available',
-            body: 'Version ${info.latestVersion} is ready to install',
-          );
-        }
-      }
-
       return info;
     } finally {
       _isCheckingForUpdates = false;
@@ -575,75 +551,9 @@ class AppStateProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Detects low-battery and recovery events.
-  Future<void> _checkBatterySoc(InverterData d) async {
-    final soc = d.batterySoc;
-    const threshold = lowBatteryNotifySoc;
-
-    // Battery cycle tracking
-    final cycleCompleted = _batteryTracker.trackSoc(soc);
-    if (cycleCompleted) {
-      final l10n = await _getL10n();
-      final soh =
-          _batteryTracker.estimatedSohPercent(installDate: batteryInstallDate);
-      await _notifService.show(
-        type: AppNotificationType.custom,
-        title: l10n.notifCycleTitle,
-        body: l10n.notifCycleBody(
-          _batteryTracker.cycleCount.toString(),
-          soh.toStringAsFixed(0),
-        ),
-        showOsToast: false, // informational only
-      );
-    }
-
-    if (soc < threshold && !_lowBatteryNotified) {
-      _lowBatteryNotified = true;
-      final l10n = await _getL10n();
-      await _notifService.show(
-        type: AppNotificationType.lowBattery,
-        title: l10n.notifLowBatteryTitle,
-        body: l10n.notifLowBatteryBody(soc.toStringAsFixed(0)),
-      );
-    } else if (soc >= threshold + 10.0 && _lowBatteryNotified) {
-      _lowBatteryNotified = false;
-      final l10n = await _getL10n();
-      await _notifService.show(
-        type: AppNotificationType.batteryRecovered,
-        title: l10n.notifBatteryRecoveredTitle,
-        body: l10n.notifBatteryRecoveredBody(soc.toStringAsFixed(0)),
-      );
-    }
-  }
-
-  /// Detects abnormal load spikes vs hourly rolling average.
-  Future<void> _checkLoadAnomaly(InverterData d) async {
-    final loadW = d.loadPower;
-    if (loadW < 200) return; // ignore very low load
-    final hour = DateTime.now().hour;
-    final samples = _loadSamplesByHour.putIfAbsent(hour, () => []);
-    if (samples.length >= 14) samples.removeAt(0);
-
-    if (samples.length >= 5) {
-      final avg = samples.reduce((a, b) => a + b) / samples.length;
-      if (avg > 150 &&
-          loadW > avg * 2.5 &&
-          loadW > 800 &&
-          _lastAnomalyNotifHour != hour) {
-        _lastAnomalyNotifHour = hour;
-        final times = (loadW / avg).toStringAsFixed(1);
-        final l10n = await _getL10n();
-        await _notifService.show(
-          type: AppNotificationType.custom,
-          title: l10n.notifAnomalyTitle,
-          body: l10n.notifAnomalyBody(loadW.toStringAsFixed(0), times),
-          showOsToast: true,
-        );
-        LogService.log(
-            '📊 Load anomaly: ${loadW.toStringAsFixed(0)}W vs avg ${avg.toStringAsFixed(0)}W ($times×)');
-      }
-    }
-    samples.add(loadW);
+  /// Tracks battery charge cycles for SOH estimation.
+  void _trackBatteryCycles(InverterData d) {
+    _batteryTracker.trackSoc(d.batterySoc);
   }
 
   Future<void> toggleAutostart(bool val) async {
@@ -953,11 +863,8 @@ class AppStateProvider extends ChangeNotifier {
         await _updateTrayMenu();
       }
 
-      // --- Low battery alert + cycle tracking ---
-      await _checkBatterySoc(newData);
-
-      // --- Consumption anomaly detection ---
-      await _checkLoadAnomaly(newData);
+      // --- Battery cycle tracking ---
+      _trackBatteryCycles(newData);
 
       if (avgHourlyConsumptionStats.isEmpty &&
           service.currentStationId != null) {

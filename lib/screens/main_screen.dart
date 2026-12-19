@@ -4,7 +4,6 @@ import '../l10n/app_localizations.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
-import '../widgets/notification_panel.dart';
 import 'dashboard/dashboard_tab.dart';
 import 'details_tab.dart';
 import 'settings/settings_tab.dart';
@@ -256,10 +255,6 @@ class _MainScreenState extends State<MainScreen> {
                     icon: const Icon(Icons.language_rounded, size: 20),
                   ),
                 ),
-              // Notification bell
-              NotificationBell(
-                onUpdateTap: (ctx) => SettingsTab.startUpdate(ctx, provider),
-              ),
               Tooltip(
                 message: isDark ? l10n.lightTheme : l10n.darkTheme,
                 child: IconButton(

@@ -484,6 +484,12 @@ abstract class AppLocalizations {
   /// **'New update {version} is available'**
   String updatesBannerAvailable(String version);
 
+  /// No description provided for @updatesDownloadAndInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Download and install'**
+  String get updatesDownloadAndInstall;
+
   /// No description provided for @updatesCurrentVersion.
   ///
   /// In en, this message translates to:
@@ -1323,72 +1329,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Battery installation year'**
   String get batteryInstallYearLabel;
-
-  /// No description provided for @notificationsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Notifications'**
-  String get notificationsTitle;
-
-  /// No description provided for @notificationsEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No notifications yet'**
-  String get notificationsEmpty;
-
-  /// No description provided for @notificationsClear.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear all'**
-  String get notificationsClear;
-
-  /// No description provided for @notifLowBatteryTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Low Battery'**
-  String get notifLowBatteryTitle;
-
-  /// No description provided for @notifLowBatteryBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Battery SOC is {soc}% — approaching reserve threshold'**
-  String notifLowBatteryBody(String soc);
-
-  /// No description provided for @notifBatteryRecoveredTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Battery Charged'**
-  String get notifBatteryRecoveredTitle;
-
-  /// No description provided for @notifBatteryRecoveredBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Battery SOC recovered to {soc}%'**
-  String notifBatteryRecoveredBody(String soc);
-
-  /// No description provided for @notifAnomalyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'High Consumption Detected'**
-  String get notifAnomalyTitle;
-
-  /// No description provided for @notifAnomalyBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Load is {load} W — {times}× above normal for this hour'**
-  String notifAnomalyBody(String load, String times);
-
-  /// No description provided for @notifCycleTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Battery Cycle Completed'**
-  String get notifCycleTitle;
-
-  /// No description provided for @notifCycleBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Total cycles: {count}. Estimated battery health: {soh}%'**
-  String notifCycleBody(String count, String soh);
 
   /// No description provided for @socHistoryNoData.
   ///

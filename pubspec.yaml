@@ -29,7 +29,6 @@ dependencies:
   path_provider: ^2.1.5
   flutter_secure_storage: ^10.0.0
   open_file: ^3.3.2
-  local_notifier: ^0.1.6
   # Site position + timezone detection ("use my location" in Settings).
   # 14.0.2 is the newest release whose Linux companion still accepts
   # package_info_plus 9.x (newer ones require package_info_plus 10.x).

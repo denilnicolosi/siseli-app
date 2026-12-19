@@ -14,7 +14,6 @@ import 'providers/app_provider.dart';
 import 'screens/auth_screen.dart';
 import 'screens/main_screen.dart';
 import 'services/log_service.dart';
-import 'services/notification_service.dart';
 import 'services/secure_storage_service.dart';
 
 bool get _isDesktopPlatform =>
@@ -82,18 +81,12 @@ void main() async {
     });
   }
 
-  // Initialize notification service (must be before runApp so toasts work)
-  await NotificationService.instance.initialize();
-
   // 3. Запуск додатку
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(
           create: (_) => AppStateProvider()..loadSettings(),
-        ),
-        ChangeNotifierProvider.value(
-          value: NotificationService.instance,
         ),
       ],
       child: const MyApp(),

@@ -28,10 +28,10 @@ L'app non modifica mai le impostazioni dell'inverter in autonomia: ogni comando 
 - **Cronologia energia** — grafici giorno/settimana/mese con navigazione tra i periodi; produzione, consumo, batteria e ingresso AC; sovrapposizione della previsione; grafico del SOC giornaliero quando è selezionata solo la batteria; modalità schermo intero (nativa su desktop, landscape su mobile).
 - **Previsione solare** — radiazione solare da Open-Meteo, dimensionata sulla potenza dei pannelli e sulle coordinate del sito; previsione oraria e giornaliera, calibrata sui dati PV storici degli ultimi 14 giorni (i campioni con SOC ≥ 95% vengono esclusi perché l'MPPT limita la produzione a batteria piena).
 - **Letture e impostazioni inverter** — tutte le letture in tempo reale con descrizione; impostazioni con nomi e spiegazioni basati sul manuale Easun iSolar (numeri di programma LCD); valori mostrati come etichette leggibili; modifica manuale con conferma e nuovo tentativo in caso di errore; aggiornamento delle configurazioni.
-- **Batteria e notifiche** — SOC, correzione del SOC basata sulla tensione per LiFePO4 16S, avviso di batteria scarica sotto il 25%, notifica di recupero, tracciamento dei cicli con notifica a ciclo completato e stato di salute (SOH) stimato dall'anno di installazione, rilevamento di consumi anomali rispetto alla media oraria. Centro notifiche in-app e, su desktop, toast di sistema.
+- **Batteria** — SOC, correzione del SOC basata sulla tensione per LiFePO4 16S, tracciamento dei cicli e stato di salute (SOH) stimato dall'anno di installazione.
 - **Parametri impianto e stima di ricarica** — capacità batteria e anno di installazione, potenza PV, potenza inverter, corrente dell'interruttore di ingresso (breaker AC), tensione di rete, riserva di carico casa (manuale o automatica), stima di potenza/corrente di ricarica sicura, rischio interruttore, tempo stimato al 100%, coordinate e fuso orario con preset o inserimento manuale, applicazione manuale della corrente sicura.
 - **Integrazione desktop** — icona nel system tray con percentuale batteria e menu per mostrare l'app, uscire e selezionare manualmente SBU/USB; avvio con Windows; avvio minimizzato nel tray; chiusura della finestra nel tray.
-- **Account e interfaccia** — login all'account Siseli, credenziali salvate nell'archivio sicuro del sistema e auto-login, profilo locale/cloud, interfaccia in italiano, inglese e ucraino con italiano predefinito, tema chiaro/scuro Material 3, layout responsive con rail laterale o barra inferiore, campanella notifiche.
+- **Account e interfaccia** — login all'account Siseli, credenziali salvate nell'archivio sicuro del sistema e auto-login, profilo locale/cloud, interfaccia in italiano, inglese e ucraino con italiano predefinito, tema chiaro/scuro Material 3, layout responsive con rail laterale o barra inferiore.
 - **Aggiornamenti** — controllo delle GitHub Releases, download e avvio dell'installer Windows (`.exe`, `.msi`, `.msix`) o dell'APK Android, possibilità di saltare una versione e ripristinarla, note di rilascio.
 - **Continuità e diagnostica** — ultimo snapshot valido mostrato quando l'inverter è offline; modalità sviluppatore (7 clic sulla versione) con schermata dei log di debug, visualizzazione e cancellazione dei file di log.
 - **Piattaforme** — Windows 10/11 x64 (installer EXE, MSIX, portable ZIP) e Android (APK/AAB).
@@ -77,7 +77,7 @@ Scarica l'ultima versione dalla pagina [Releases](https://github.com/denilnicolo
 
 ### Sviluppo
 
-Stack: Flutter/Dart, Provider, Dio, `fl_chart`, `window_manager`, `system_tray`, `launch_at_startup`, `flutter_secure_storage`, `shared_preferences`, `local_notifier`.
+Stack: Flutter/Dart, Provider, Dio, `fl_chart`, `window_manager`, `system_tray`, `launch_at_startup`, `flutter_secure_storage`, `shared_preferences`.
 
 ```powershell
 flutter pub get
@@ -124,10 +124,10 @@ The app never changes inverter settings on its own: every command is sent only a
 - **Energy history** — day/week/month charts with period navigation; production, consumption, battery and AC input; forecast overlay; daily SOC chart when only the battery series is selected; full-screen mode (native on desktop, landscape on mobile).
 - **Solar forecast** — Open-Meteo solar radiation, sized on panel power and site coordinates; hourly and daily forecast, calibrated on the last 14 days of PV history (samples at SOC ≥ 95% are skipped because the MPPT curtails PV when the battery is full).
 - **Inverter readings and settings** — all real-time readings with an explanation; settings with names and descriptions based on the Easun iSolar manual (LCD program numbers); readable option labels; manual changes with confirmation and retry; configuration refresh.
-- **Battery and notifications** — SOC, voltage-based SOC correction for 16S LiFePO4, low-battery warning below 25%, recovery notification, cycle tracking with a cycle-completed notification and state of health (SOH) estimated from the installation year, detection of consumption anomalies against the hourly average. In-app notification center and, on desktop, OS toasts.
+- **Battery** — SOC, voltage-based SOC correction for 16S LiFePO4, cycle tracking and state of health (SOH) estimated from the installation year.
 - **Plant parameters and charge estimate** — battery capacity and installation year, PV power, inverter power, AC breaker current, grid voltage, house load reserve (manual or automatic), safe charge power/current estimate, breaker risk, estimated time to 100%, coordinates and time zone with presets or manual entry, manual application of the safe current.
 - **Desktop integration** — system tray icon with battery percentage and a menu to show the app, exit and manually select SBU/USB; start with Windows; start minimized in the tray; close the window to the tray.
-- **Account and UI** — Siseli account login, credentials stored in the OS secure vault and auto-login, local/cloud profile, UI in Italian, English and Ukrainian with Italian as the default, Material 3 light/dark theme, responsive layout with a navigation rail or bottom bar, notification bell.
+- **Account and UI** — Siseli account login, credentials stored in the OS secure vault and auto-login, local/cloud profile, UI in Italian, English and Ukrainian with Italian as the default, Material 3 light/dark theme, responsive layout with a navigation rail or bottom bar.
 - **Updates** — GitHub Releases check, download and launch of the Windows installer (`.exe`, `.msi`, `.msix`) or Android APK, skip/restore a version, release notes.
 - **Continuity and diagnostics** — last valid snapshot shown when the inverter is offline; developer mode (7 taps on the version) with a debug log screen to view and clear log files.
 - **Platforms** — Windows 10/11 x64 (EXE installer, MSIX, portable ZIP) and Android (APK/AAB).
@@ -173,7 +173,7 @@ Download the latest version from the [Releases](https://github.com/denilnicolosi
 
 ### Development
 
-Stack: Flutter/Dart, Provider, Dio, `fl_chart`, `window_manager`, `system_tray`, `launch_at_startup`, `flutter_secure_storage`, `shared_preferences`, `local_notifier`.
+Stack: Flutter/Dart, Provider, Dio, `fl_chart`, `window_manager`, `system_tray`, `launch_at_startup`, `flutter_secure_storage`, `shared_preferences`.
 
 ```powershell
 flutter pub get

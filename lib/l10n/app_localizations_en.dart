@@ -218,6 +218,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get updatesDownloadAndInstall => 'Download and install';
+
+  @override
   String updatesCurrentVersion(String version) {
     return 'Current version: $version';
   }
@@ -689,47 +692,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get batteryInstallYearLabel => 'Battery installation year';
-
-  @override
-  String get notificationsTitle => 'Notifications';
-
-  @override
-  String get notificationsEmpty => 'No notifications yet';
-
-  @override
-  String get notificationsClear => 'Clear all';
-
-  @override
-  String get notifLowBatteryTitle => 'Low Battery';
-
-  @override
-  String notifLowBatteryBody(String soc) {
-    return 'Battery SOC is $soc% — approaching reserve threshold';
-  }
-
-  @override
-  String get notifBatteryRecoveredTitle => 'Battery Charged';
-
-  @override
-  String notifBatteryRecoveredBody(String soc) {
-    return 'Battery SOC recovered to $soc%';
-  }
-
-  @override
-  String get notifAnomalyTitle => 'High Consumption Detected';
-
-  @override
-  String notifAnomalyBody(String load, String times) {
-    return 'Load is $load W — $times× above normal for this hour';
-  }
-
-  @override
-  String get notifCycleTitle => 'Battery Cycle Completed';
-
-  @override
-  String notifCycleBody(String count, String soh) {
-    return 'Total cycles: $count. Estimated battery health: $soh%';
-  }
 
   @override
   String get socHistoryNoData =>

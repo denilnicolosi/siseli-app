@@ -112,6 +112,7 @@
       }
     }
   },
+  "updatesDownloadAndInstall": "Завантажити та встановити",
   "updatesCurrentVersion": "Поточна версія: {version}",
   "@updatesCurrentVersion": {
     "placeholders": {
@@ -389,51 +390,6 @@
     }
   },
   "batteryInstallYearLabel": "Рік встановлення АКБ",
-  "notificationsTitle": "Сповіщення",
-  "notificationsEmpty": "Поки немає сповіщень",
-  "notificationsClear": "Очистити всі",
-  "notifLowBatteryTitle": "Низький заряд батареї",
-  "notifLowBatteryBody": "SOC батареї {soc}% — наближається до резервного порогу",
-  "@notifLowBatteryBody": {
-    "placeholders": {
-      "soc": {
-        "type": "String"
-      }
-    }
-  },
-  "notifBatteryRecoveredTitle": "Батарея заряджена",
-  "notifBatteryRecoveredBody": "SOC батареї відновився до {soc}%",
-  "@notifBatteryRecoveredBody": {
-    "placeholders": {
-      "soc": {
-        "type": "String"
-      }
-    }
-  },
-  "notifAnomalyTitle": "Виявлено підвищене споживання",
-  "notifAnomalyBody": "Навантаження {load} Вт — {times}× вище норми для цієї години",
-  "@notifAnomalyBody": {
-    "placeholders": {
-      "load": {
-        "type": "String"
-      },
-      "times": {
-        "type": "String"
-      }
-    }
-  },
-  "notifCycleTitle": "Цикл заряду завершено",
-  "notifCycleBody": "Всього циклів: {count}. Стан батареї: {soh}%",
-  "@notifCycleBody": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      },
-      "soh": {
-        "type": "String"
-      }
-    }
-  },
   "socHistoryNoData": "Даних ще недостатньо.\nДані збираються кожні 5 хвилин.",
   "acInput": "Вхід AC",
   "mainSource": "Основне джерело",
